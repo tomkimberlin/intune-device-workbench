@@ -8,7 +8,7 @@ param(
 Set-StrictMode -Version Latest
 $ErrorActionPreference = 'Stop'
 $root = Split-Path -Parent $PSScriptRoot
-$source = 'https://github.com/tomkimberlin/Intune-Device-Workbench.git'
+$source = 'https://github.com/tomkimberlin/intune-device-workbench'
 $git = Get-Command git.exe -CommandType Application -ErrorAction SilentlyContinue | Select-Object -First 1
 
 function Invoke-UpdateGit {
@@ -53,8 +53,9 @@ if (-not (Test-Path -LiteralPath (Join-Path $root '.git'))) {
 $failure = 'Open the official Workbench checkout on the main branch to update.'
 try {
     $top = Invoke-UpdateGit @('rev-parse','--show-toplevel')
-    $origin = Invoke-UpdateGit @('remote','get-url','origin')
-    if ([IO.Path]::GetFullPath($top) -ne $root -or $origin -cne $source -or
+    $origin = (Invoke-UpdateGit @('remote','get-url','origin')).TrimEnd('/')
+    # GitHub preserves older checkouts with different repository capitalization.
+    if ([IO.Path]::GetFullPath($top) -ne $root -or $origin -notin @($source, "$source.git") -or
         (Invoke-UpdateGit @('branch','--show-current')) -ne 'main') {
         return New-UpdateResult Blocked $failure
     }

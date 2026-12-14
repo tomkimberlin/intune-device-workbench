@@ -16,7 +16,7 @@
         $null = [IO.Directory]::CreateDirectory((Join-Path $source 'Operations'))
         $null = Invoke-FixtureGit $source init -q -b main
         $testScript = [IO.File]::ReadAllText((Join-Path $productionOperations 'Update.ps1')).Replace(
-            'https://github.com/tomkimberlin/Intune-Device-Workbench.git', $source.Replace("'","''"))
+            'https://github.com/tomkimberlin/intune-device-workbench', $source.ToLowerInvariant().Replace("'","''"))
         [IO.File]::WriteAllText((Join-Path $source 'Operations/Update.ps1'), $testScript)
         [IO.File]::WriteAllText((Join-Path $source '.gitignore'), '*.settings.psd1')
         [IO.File]::WriteAllText((Join-Path $source 'assets/WorkbenchWindow.xaml'), 'demo')
@@ -29,6 +29,9 @@
         $local = Join-Path $client 'M365Workbench.settings.psd1'
         [IO.File]::WriteAllText($local, 'fixture')
         Assert-Equal -Actual (& $updater).State -Expected 'Current' -Name 'Git update check recognizes an up-to-date checkout'
+        $null = Invoke-FixtureGit $client remote set-url origin "$source-other"
+        Assert-Equal -Actual (& $updater).State -Expected 'Blocked' -Name 'Updates reject a different repository even with a matching name prefix'
+        $null = Invoke-FixtureGit $client remote set-url origin $source
         [IO.File]::WriteAllText($entry, 'second')
         $null = Invoke-FixtureGit $source commit -qam second
         $offer = & $updater
