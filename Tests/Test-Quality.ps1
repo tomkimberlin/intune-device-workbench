@@ -144,7 +144,7 @@
     foreach ($name in @('CopyAccountButton','CopyPasswordButton','RevealPasswordButton','CopyPasswordButtonText','CopyRecoveryKeyButton','RevealRecoveryKeyButton','CopyRecoveryKeyButtonText','RefreshButton','SignInButton','LoadingOverlay','RefreshButtonText','RefreshIcon')) {
         Set-Variable -Name $name -Value ([pscustomobject]@{IsEnabled=$true;Text='';Visibility='Visible';ToolTip=''})
     }
-    $AccountNameText=[pscustomobject]@{Text='Account name not loaded'}
+    $AccountNameText=[pscustomobject]@{Text=''}
     $BitLockerKeySelector=[pscustomobject]@{SelectedItem=[pscustomobject]@{Id='synthetic'};IsEnabled=$true}
     $script:IsSignedIn=$true
     $script:QualityRevoked=$false

@@ -119,6 +119,10 @@ $script:RevealedSecretKind = $null
     & $accountCopy
     Assert-Equal -Actual ([M365Workbench.TestDoubles.SecureClipboard]::EmptyCount) -Expected $before -Name 'A late username click after disconnect cannot replace the clipboard'
     $script:IsSignedIn=$true
+    $AccountNameText.Text=''
+    & $accountCopy
+    Assert-Equal -Actual ([M365Workbench.TestDoubles.SecureClipboard]::EmptyCount) -Expected $before -Name 'A username hint never replaces the clipboard'
+    $AccountNameText.Text='DemoLapsAdmin'
     & $accountCopy
     Assert-True -Condition ([M365Workbench.TestDoubles.SecureClipboard]::LastText -eq 'DemoLapsAdmin' -and $script:ClipboardKind -eq 'Account' -and $script:ClipboardClearAt -eq $script:DetailsClock.AddSeconds(20)) -Name 'Username copy works again after pending work ends and keeps its own protected-clipboard deadline'
     Copy-SelectedDeviceDetails

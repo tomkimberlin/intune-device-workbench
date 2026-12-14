@@ -326,7 +326,7 @@ function Set-AuthenticationDisplay {
 
     $script:IsSignedIn = $SignedIn
     if (-not $SignedIn -and ($null -ne $script:CurrentCredential -or $null -ne $script:CurrentBitLockerKey -or
-        $AccountNameText.Text -ne 'Account name not loaded')) { Clear-SecretDisplay -ForgetAccount }
+        $AccountNameText.Text)) { Clear-SecretDisplay -ForgetAccount }
     $AuthStatusText.Text = $Text
     $AuthDot.Fill = if ($SignedIn) { '#22A06B' } else { '#94A3B8' }
     $SignInButton.Content = if ($SignedIn) { 'Reconnect' } else { 'Sign in' }
@@ -469,7 +469,7 @@ function Clear-SecretDisplay {
 
     # A normal Hide keeps the retrieved username usable for the same login.
     if ($ForgetAccount) {
-        $AccountNameText.Text = 'Account name not loaded'
+        $AccountNameText.Text = ''
         $CopyAccountButton.IsEnabled = $false
     }
     $script:RevealedSecretKind = $null
@@ -816,8 +816,7 @@ function Restore-SecretActionControls {
     $lapsAvailable = $script:IsSignedIn -and $null -ne $selected -and [bool]$selected.LapsAvailable
     $bitLockerAvailable = $script:IsSignedIn -and $null -ne $selected -and [bool]$selected.BitLockerAvailable -and $null -ne $BitLockerKeySelector.SelectedItem
     $CopyDeviceDetailsButton.IsEnabled = $null -ne $selected
-    $CopyAccountButton.IsEnabled = $lapsAvailable -and
-        -not [string]::IsNullOrWhiteSpace($AccountNameText.Text) -and $AccountNameText.Text -ne 'Account name not loaded'
+    $CopyAccountButton.IsEnabled = $lapsAvailable -and -not [string]::IsNullOrWhiteSpace($AccountNameText.Text)
     $CopyPasswordButton.IsEnabled = $lapsAvailable
     $RevealPasswordButton.IsEnabled = $lapsAvailable
     $CopyPasswordButtonText.Text = 'Copy password'
@@ -2360,7 +2359,7 @@ $CopyAccountButton.Add_Click({
     # Do not let a late recovery Copy overwrite a newer username copy.
     if (-not $script:IsSignedIn -or $null -eq (Get-SelectedDevice) -or $null -ne $script:CurrentOperation -or
         $null -ne $script:PendingSecretRequest -or $null -ne $script:LocalVerificationTask) { return }
-    if (-not [string]::IsNullOrWhiteSpace($AccountNameText.Text) -and $AccountNameText.Text -ne 'Account name not loaded') {
+    if (-not [string]::IsNullOrWhiteSpace($AccountNameText.Text)) {
         try {
             Set-ProtectedClipboardText -Text $AccountNameText.Text -Kind Account -ClearSeconds 20
             if ($script:RevealedSecretKind -ne 'LAPS') {

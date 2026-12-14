@@ -259,6 +259,10 @@
         $OnlyReadyCheckBox.IsChecked = $true
         Refresh-DeviceFilter
         Select-ConflictDevice $hiddenDevice
+        Update-SelectionLayout
+        $accountHint = $window.FindName('AccountNameHint')
+        Assert-True -Condition ($accountHint.Visibility -eq 'Visible' -and $accountHint.Text -like 'No LAPS password backup*' -and
+            -not $CopyAccountButton.IsEnabled) -Name 'Devices without a LAPS backup explain why the username is unavailable'
         Assert-True -Condition ($DeviceGrid.SelectedItem -eq $hiddenDevice -and -not $OnlyReadyCheckBox.IsChecked -and
             -not $CopyRecoveryKeyButton.IsEnabled) -Name 'Review opens a device excluded by the recovery-ready filter with retrieval disabled'
         $OnlyReadyCheckBox.IsChecked = $false
@@ -399,6 +403,8 @@
         $AccountNameText.Text='DemoLocalAdmin'
         Clear-SecretDisplay
         Restore-SecretActionControls
+        Update-SelectionLayout
+        Assert-True -Condition ($accountHint.Visibility -eq 'Collapsed') -Name 'The retrieved username replaces the hint'
         Assert-True -Condition ($CopyAccountButton.IsEnabled -and $AccountNameText.Text -eq 'DemoLocalAdmin') -Name 'Hiding the password keeps the username available in the same session'
         & {
             function Clear-SecretVerificationState { }
@@ -408,7 +414,9 @@
             $handled=$false
             $null=$sessionMessageHook.Invoke([IntPtr]::Zero,0x02B1,[IntPtr]7,[IntPtr]::Zero,[ref]$handled)
             Restore-SecretActionControls
-            Assert-True -Condition (-not $CopyAccountButton.IsEnabled -and $AccountNameText.Text -eq 'Account name not loaded') -Name 'A simulated lock forgets a retrieved username even after its password was hidden'
+            Update-SelectionLayout
+            Assert-True -Condition (-not $CopyAccountButton.IsEnabled -and $AccountNameText.Text -eq '') -Name 'A simulated lock forgets a retrieved username even after its password was hidden'
+            Assert-True -Condition ($accountHint.Visibility -eq 'Visible' -and $accountHint.Text -like '*copy or reveal the password*') -Name 'The username hint explains both password actions when a backup exists'
         }
         $AccountNameText.Text='DemoLocalAdmin'
         $script:RevealedSecretKind='LAPS'
@@ -418,7 +426,7 @@
         Assert-True -Condition ($null -eq $script:CurrentCredential -and $PasswordText.Text -ne 'synthetic') -Name 'Reconnecting removes any visible password behind the sign-in overlay'
 
         Restore-SecretActionControls
-        Assert-True -Condition (-not $CopyAccountButton.IsEnabled -and $AccountNameText.Text -eq 'Account name not loaded') -Name 'Reconnect cannot revive a username from the old connection'
+        Assert-True -Condition (-not $CopyAccountButton.IsEnabled -and $AccountNameText.Text -eq '') -Name 'Reconnect cannot revive a username from the old connection'
         $SearchBox.Text='no match'
         & $applySearch
         Assert-True -Condition ($null -eq $DeviceGrid.SelectedItem -and $null -eq $DeviceGrid.CurrentItem -and $BitLockerKeySelector.Items.Count -eq 0 -and $BitLockerKeyIdText.Text -eq '' -and
