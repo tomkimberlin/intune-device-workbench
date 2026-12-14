@@ -299,6 +299,7 @@ Assert-True -Condition ($readFailed -and [M365Workbench.TestDoubles.SecureClipbo
     $hookAst = $mainAst.Find({ param($node) $node -is [System.Management.Automation.Language.AssignmentStatementAst] -and $node.Left.Extent.Text -eq '$sessionMessageHook' }, $true)
     $hookBody = $hookAst.Right.Expression.Child.ScriptBlock.Extent.Text
     $hook = [scriptblock]::Create($hookBody.Substring(1, $hookBody.Length - 2).Replace('[M365Workbench.Security.SecureClipboard]', '[M365Workbench.TestDoubles.SecureClipboard]'))
+    $script:UpdateJob = $null
     $closeNode = $mainAst.Find({ param($n) $n -is [Management.Automation.Language.InvokeMemberExpressionAst] -and $n.Expression.Extent.Text -eq '$window' -and $n.Member.Value -eq 'Add_Closing' }, $true)
     $closeBody = $closeNode.Arguments[0].ScriptBlock.Extent.Text
     $closing = [scriptblock]::Create($closeBody.Substring(1, $closeBody.Length - 2).Replace('[M365Workbench.Security.SecureClipboard]', '[M365Workbench.TestDoubles.SecureClipboard]'))

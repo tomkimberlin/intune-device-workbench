@@ -29,8 +29,13 @@
     $script:DeviceView = $null
     $script:ActiveRecoveryTab = 'LAPS'
     $OnlyReadyCheckBox.IsChecked = $true
-    $EntraOnlyCheckBox.Add_Checked({ Refresh-DeviceFilter })
-    $EntraOnlyCheckBox.Add_Unchecked({ Refresh-DeviceFilter })
+    foreach ($control in '$OnlyReadyCheckBox','$EntraOnlyCheckBox') {
+        foreach ($eventName in 'Add_Checked','Add_Unchecked') {
+            $handler = $mainAst.Find({ param($n) $n -is [Management.Automation.Language.InvokeMemberExpressionAst] -and
+                $n.Expression.Extent.Text -eq $control -and $n.Member.Value -eq $eventName }, $true)
+            . ([scriptblock]::Create($handler.Extent.Text))
+        }
+    }
     $alpha='11111111-1111-4111-8111-111111111111'
     $bravo='22222222-2222-4222-8222-222222222222'
     $fixture=@{
@@ -42,6 +47,9 @@
     $managed,$entra=Merge-IntuneLapsDeviceData @fixture
     Set-DeviceInventory @($managed, $entra)
     $EntraOnlyCheckBox.IsChecked = $true
+    $OnlyReadyCheckBox.IsChecked = $false
+    $OnlyReadyCheckBox.IsChecked = $true
+    Assert-True -Condition ($OnlyReadyCheckBox.IsChecked -and $EntraOnlyCheckBox.IsChecked) -Name 'Toggling either filter preserves the other checkbox'
     Assert-True -Condition ($script:DeviceView.Count -eq 1 -and $script:DeviceView.GetItemAt(0) -eq $entra -and $null -eq $DeviceGrid.SelectedItem) -Name 'The Entra-only filter shows the matching device without selecting it'
     $DeviceGrid.SelectedItem=$entra
     Set-DeviceInventory @($managed)
@@ -176,6 +184,7 @@
     foreach ($name in @(
         'Initialize-GraphWorker','Start-GraphOperation','Complete-GraphOperation','Get-OperationResultObject','Process-OperationOutput','Reset-InventoryControls','Stop-InventoryLoad',
         'Get-DemoInventory','Open-SelectedDevicePortal','Cancel-PendingRecoveryAction','Set-InventoryLoadingState','Set-AuthenticationDisplay',
+        'Select-ConflictDevice','Get-ConflictGroups',
         'Update-DetailPanel','Update-FilteredCount','Get-DeviceFilter','Sync-RecoveryKeySearch','Refresh-DeviceFilter','Complete-DeviceSearch',
         'Set-DeviceInventory','Get-SelectedDevice','Clear-SecretDisplay','Update-ClipboardStatusForSelection',
         'Set-PasswordStatus','Set-BitLockerStatus','Set-RecoveryTab','Update-BitLockerSelection',
@@ -202,6 +211,30 @@
         Update-SelectionLayout
         Assert-True -Condition ($null -eq $DeviceGrid.SelectedItem -and $null -eq $DeviceGrid.CurrentItem -and
             -not $CopyPasswordButton.IsEnabled -and -not $CopyRecoveryKeyButton.IsEnabled) -Name 'Loading inventory does not preselect a recovery target'
+        $target = $script:AllDevices | Where-Object DeviceName -eq 'DEMO-DEVICE-ALPHA'
+        $sharedId = '77777777-7777-4777-8777-777777777777'
+        $conflict = @{ $sharedId = @($target.EntraDeviceId,'99999999-9999-4999-8999-999999999999') }
+        $group = Get-ConflictGroups $conflict $script:AllDevices
+        $unavailable = $group.Devices | Where-Object { -not $_.CanOpen }
+        $openable = $group.Devices | Where-Object CanOpen
+        Assert-True -Condition ($group.KeyLabel.Contains($sharedId) -and $group.Devices.Count -eq 2 -and
+            $null -eq $unavailable.Device -and $openable.Device -eq $target) -Name 'Conflict review displays unmatched device IDs without offering an unrelated row'
+        $SearchBox.Text='DEMO-DEVICE-BRAVO'
+        $EntraOnlyCheckBox.IsChecked=$true
+        Select-ConflictDevice $openable.Device
+        Assert-True -Condition ($DeviceGrid.SelectedItem -eq $target -and $DeviceGrid.CurrentItem -eq $target -and
+            $script:ActiveRecoveryTab -eq 'BitLocker' -and $null -eq $BitLockerKeySelector.SelectedItem -and
+            -not $CopyRecoveryKeyButton.IsEnabled -and -not $RevealRecoveryKeyButton.IsEnabled -and
+            $script:Actions.Count -eq 0) -Name 'Review bypasses conflicting filters and opens exactly the requested row without choosing another key'
+        $hiddenDevice = $script:AllDevices | Where-Object { -not $_.RecoveryAvailable } | Select-Object -First 1
+        $OnlyReadyCheckBox.IsChecked = $true
+        Refresh-DeviceFilter
+        Select-ConflictDevice $hiddenDevice
+        Assert-True -Condition ($DeviceGrid.SelectedItem -eq $hiddenDevice -and -not $OnlyReadyCheckBox.IsChecked -and
+            -not $CopyRecoveryKeyButton.IsEnabled) -Name 'Review opens a device excluded by the recovery-ready filter with retrieval disabled'
+        $OnlyReadyCheckBox.IsChecked = $false
+        $DeviceGrid.SelectedItem=$null
+        Set-RecoveryTab -Tab LAPS
         $DeviceGrid.SelectedIndex=0
         $script:PortalAttempts=0
         function Start-Process { $script:PortalAttempts++ }

@@ -23,7 +23,7 @@
             Assert-Equal -Actual $peer.GetName() -Expected $case.Second -Name "$($case.Control) exposes the changed message rather than a stale or generic label"
             Assert-Equal -Actual ([string]$peer.GetLiveSetting()) -Expected $case.Live -Name "$($case.Control) retains its existing announcement priority"
         }
-        foreach ($name in @('FooterStatusText', 'BusyIndicator', 'ToastText', 'ToastBorder', 'ToastIcon', 'CancelVerificationButton', 'AuthOverlayStatus')) {
+        foreach ($name in @('FooterStatusText', 'BusyIndicator', 'ToastText', 'ToastBorder', 'ToastIcon', 'ToastAction', 'CancelVerificationButton', 'AuthOverlayStatus')) {
             Set-Variable -Name $name -Value $accessibilityWindow.FindName($name)
         }
         function Get-SensitiveClockNow { [DateTimeOffset]::Parse('2026-11-04T12:00:00Z') }
@@ -139,6 +139,7 @@ namespace M365Workbench.StatusTests.Automation.Peers {
     $ToastBorder = [M365Workbench.StatusTests.Controls.Border]::new()
     $ToastBorder.Child = $ToastText
     $ToastIcon = [pscustomobject]@{Text=''}
+    $ToastAction = [pscustomobject]@{Visibility='Collapsed'}
     $script:AccessibilityClock = [DateTimeOffset]::Parse('2026-11-04T12:00:00Z')
     function Get-SensitiveClockNow { $script:AccessibilityClock }
     [M365Workbench.StatusTests.Automation.Peers.AutomationPeer]::HasListener = $true

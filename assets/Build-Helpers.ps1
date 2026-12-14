@@ -37,7 +37,7 @@ try {
 finally { $buffer.Dispose() }
 
 $digest = [Convert]::ToHexString([Security.Cryptography.SHA256]::HashData($bytes))
-if ($digest -cne 'F4229DD9DDBE05EAEE7A3BC572B8C3846932CC192A698B8D6C6FAE0A2771F604') {
+if ($digest -cne '951EE26FD129A1A98D5CD708156E0AC349ACDA2D0639A043FCE5C47BBCD4D740') {
     throw "This compiler produced an unrecognized build ($digest). No file was installed. Launch normally to compile from source."
 }
 

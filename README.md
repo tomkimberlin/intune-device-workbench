@@ -40,7 +40,7 @@ All screenshots, tests, and demo records use fictional `contoso` identities and 
 - `Microsoft.Graph.Authentication` 2.38.0 or later
 - A Microsoft Entra work or school account in the configured tenant
 
-Both the standard PowerShell installer and Microsoft Store installation are supported. The launcher also checks absolute directories on `PATH`. The window title identifies the current build as `2026.12.11.6`.
+Both the standard PowerShell installer and Microsoft Store installation are supported. The launcher also checks absolute directories on `PATH`. The window title identifies the current build as `2026.12.14.1`.
 
 ## Quick start
 
@@ -73,6 +73,12 @@ pwsh.exe -NoLogo -NoProfile -File .\Install-DesktopShortcut.ps1
 Both `.cmd` launchers take no arguments. Use the PowerShell entry point for options such as `-DemoMode` or `-TextScalePercent`.
 
 The older `M365Workbench.ps1`, `Launch-M365Workbench.cmd`, and `Tests/Test-M365Workbench.ps1` entry points still work with existing settings and shortcuts. Update the checkout in place to keep the same script path. Run `Install-DesktopShortcut.ps1` again to refresh the installed launcher and desktop shortcut.
+
+### Updates
+
+Workbench checks the official GitHub `main` branch in the background at startup. Select **Check for updates** to check again. Choose **Install update** and confirm the restart to apply the offered commit. The updater requires Git for Windows, the HTTPS clone above, and a clean `main` branch that can fast-forward. It preserves your ignored settings and stops if the branch has diverged or files have local edits. Demo mode stays offline. With `-NoAutoConnect`, checks are manual.
+
+### Signing in
 
 Each sign-in or reconnect reuses the secure `CurrentUser` cache when possible. If Microsoft requires interaction, Workbench displays a device code and opens the sign-in page in your default browser. The code, ticket details and recovery copies use `ClipboardClearSeconds` (45 seconds by default). The separate `RevealSeconds` setting controls how long a revealed password or key stays visible (20 seconds by default).
 
@@ -152,6 +158,7 @@ Intune Device Workbench handles privileged recovery material, so its recovery fl
 - Authentication is delegated and interactive; the project includes no unattended privileged identity or credential.
 - Tenant-specific settings are local and ignored by Git.
 - Inventory refreshes request metadata only, never LAPS passwords or BitLocker key values.
+- If a BitLocker key ID appears on multiple devices, Workbench hides every copy. Select the warning or **Review devices** in the footer to see the affected devices and IDs. **View device** opens the matching row with no recovery key selected. Compare the serial number and Entra ID before using another key. Each refresh checks the associations again.
 - A secret is fetched only for the selected device and only after **Copy** or **Reveal briefly**.
 - Both newly fetched and briefly cached recovery values pass through the same user-verification gate.
 - Hiding a password leaves the administrator username available for the selected device. Workbench clears it when you change devices, reconnect, lose the verified connection, or lock or disconnect your Windows session.
