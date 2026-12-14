@@ -45,11 +45,40 @@
         BitLockerMetadata=@([pscustomobject]@{id='44444444-4444-4444-8444-444444444444';deviceId=$alpha})
     }
     $managed,$entra=Merge-IntuneLapsDeviceData @fixture
+    $directoryOnly = @(1..4 | ForEach-Object {
+        [pscustomobject]@{ deviceId="55555555-5555-4555-8555-55555555555$_"; displayName="DEMO-DEVICE-ENTRA-$_"; operatingSystem='Windows' }
+    })
+    $withoutRecovery = @(Merge-IntuneLapsDeviceData -EntraDevices $directoryOnly -ManagedDevices @() -LapsMetadata @() -BitLockerMetadata @())
+    Set-DeviceInventory (@($managed) + $withoutRecovery)
+    $DeviceGrid.SelectedItem=$managed
+    $EntraOnlyCheckBox.IsChecked = $true
+    Assert-True -Condition ($EntraOnlyFilterCount.Text -eq '4' -and $script:DeviceView.Count -eq 4 -and
+        -not $OnlyReadyCheckBox.IsChecked -and $null -eq $DeviceGrid.SelectedItem -and $EmptyState.Visibility -eq 'Collapsed') -Name 'Entra-only shows all four devices without recovery material and clears the managed selection'
+    Set-DeviceInventory (@($managed) + $withoutRecovery)
+    Assert-True -Condition ($script:DeviceView.Count -eq 4 -and $EntraOnlyCheckBox.IsChecked) -Name 'Refresh preserves the full Entra-only view'
+    $EntraOnlyCheckBox.IsChecked = $false
+    Assert-True -Condition ($OnlyReadyCheckBox.IsChecked -and $script:DeviceView.Count -eq 1 -and $script:DeviceView.GetItemAt(0) -eq $managed) -Name 'Leaving Entra-only restores the previous recovery-ready filter'
+    $EntraOnlyCheckBox.IsChecked = $true
+    $OnlyReadyCheckBox.IsChecked = $true
+    Assert-True -Condition ($script:DeviceView.IsEmpty -and $EmptyStateDescription.Text -like 'Uncheck Recovery-ready only*') -Name 'An explicit empty intersection explains how to see all Entra-only devices'
+    $OnlyReadyCheckBox.IsChecked = $false
+    $EntraOnlyCheckBox.IsChecked = $false
+    Assert-True -Condition ($script:DeviceView.Count -eq 5 -and -not $OnlyReadyCheckBox.IsChecked) -Name 'A manual change to recovery readiness overrides the saved filter'
+    $SearchBox.Text = 'ENTRA-3'
+    $EntraOnlyCheckBox.IsChecked = $true
+    Assert-True -Condition ($script:DeviceView.Count -eq 1 -and $script:DeviceView.GetItemAt(0).DeviceName -eq 'DEMO-DEVICE-ENTRA-3') -Name 'Entra-only respects the current search'
+    $SearchBox.Clear()
+    $EntraOnlyCheckBox.IsChecked = $false
+    Assert-True -Condition ($script:DeviceView.Count -eq 5 -and -not $OnlyReadyCheckBox.IsChecked) -Name 'Entering from all computers leaves recovery filtering off on exit'
+    $OnlyReadyCheckBox.IsChecked = $true
+    $EntraOnlyCheckBox.IsChecked = $true
+    Set-DeviceInventory @($managed)
+    Assert-True -Condition ($OnlyReadyCheckBox.IsChecked -and -not $EntraOnlyCheckBox.IsChecked -and $script:DeviceView.Count -eq 1) -Name 'Removing the last Entra-only device on refresh restores the prior filter'
     Set-DeviceInventory @($managed, $entra)
     $EntraOnlyCheckBox.IsChecked = $true
     $OnlyReadyCheckBox.IsChecked = $false
     $OnlyReadyCheckBox.IsChecked = $true
-    Assert-True -Condition ($OnlyReadyCheckBox.IsChecked -and $EntraOnlyCheckBox.IsChecked) -Name 'Toggling either filter preserves the other checkbox'
+    Assert-True -Condition ($OnlyReadyCheckBox.IsChecked -and $EntraOnlyCheckBox.IsChecked) -Name 'Recovery-ready can still be combined explicitly with Entra-only'
     Assert-True -Condition ($script:DeviceView.Count -eq 1 -and $script:DeviceView.GetItemAt(0) -eq $entra -and $null -eq $DeviceGrid.SelectedItem) -Name 'The Entra-only filter shows the matching device without selecting it'
     $DeviceGrid.SelectedItem=$entra
     Set-DeviceInventory @($managed)

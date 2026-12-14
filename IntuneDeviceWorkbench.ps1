@@ -391,8 +391,8 @@ function Select-ConflictDevice {
     # Use the exact row from the reviewed snapshot, even for identical names.
     if (-not $script:AllDevices.Contains($Device)) { return }
     $SearchBox.Clear()
-    if (-not $Device.RecoveryAvailable) { $OnlyReadyCheckBox.IsChecked = $false }
     if (-not $Device.IsEntraOnly) { $EntraOnlyCheckBox.IsChecked = $false }
+    if (-not $Device.RecoveryAvailable) { $OnlyReadyCheckBox.IsChecked = $false }
     Complete-DeviceSearch
     $DeviceGrid.SelectedItem = $Device
     $DeviceGrid.CurrentItem = $Device
@@ -1433,9 +1433,13 @@ function Update-FilteredCount {
             $EmptyStateTitle.Text = 'No Windows computers found'
             $EmptyStateDescription.Text = 'Refresh the inventory or check the current filters.'
         }
+        elseif ($EntraOnlyCheckBox.IsChecked -and $OnlyReadyCheckBox.IsChecked -and [string]::IsNullOrWhiteSpace($SearchBox.Text)) {
+            $EmptyStateTitle.Text = 'No recovery-ready Entra-only computers'
+            $EmptyStateDescription.Text = 'Uncheck Recovery-ready only to see all Entra-only computers.'
+        }
         else {
             $EmptyStateTitle.Text = 'No matching computers'
-            $EmptyStateDescription.Text = 'Try another search or include devices without recovery material.'
+            $EmptyStateDescription.Text = 'Try another search or clear a filter.'
         }
     }
     $EmptyState.Visibility = if ($visibleCount -eq 0) { 'Visible' } else { 'Collapsed' }
@@ -2251,10 +2255,23 @@ $SearchBox.Add_LostKeyboardFocus({
     }
 })
 $ClearSearchButton.Add_Click({ $SearchBox.Clear(); $SearchBox.Focus() })
-$OnlyReadyCheckBox.Add_Checked({ Refresh-DeviceFilter })
+# The badge counts all Entra-only devices. Pause the default filter while
+# browsing them, unless the operator explicitly combines the two filters.
+$script:RestoreReadyFilter = $false
+$OnlyReadyCheckBox.Add_Checked({
+    $script:RestoreReadyFilter = $false
+    Refresh-DeviceFilter
+})
 $OnlyReadyCheckBox.Add_Unchecked({ Refresh-DeviceFilter })
-$EntraOnlyCheckBox.Add_Checked({ Refresh-DeviceFilter })
-$EntraOnlyCheckBox.Add_Unchecked({ Refresh-DeviceFilter })
+$EntraOnlyCheckBox.Add_Checked({
+    $script:RestoreReadyFilter = $OnlyReadyCheckBox.IsChecked
+    if ($script:RestoreReadyFilter) { $OnlyReadyCheckBox.IsChecked = $false }
+    else { Refresh-DeviceFilter }
+})
+$EntraOnlyCheckBox.Add_Unchecked({
+    if ($script:RestoreReadyFilter) { $OnlyReadyCheckBox.IsChecked = $true }
+    else { Refresh-DeviceFilter }
+})
 $DeviceTableSurface.Add_SizeChanged({
     param($sender, $eventArgs)
 
