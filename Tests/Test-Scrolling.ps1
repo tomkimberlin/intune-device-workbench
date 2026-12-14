@@ -141,6 +141,14 @@
             $right = $counts.TranslatePoint([Windows.Point]::new($counts.ActualWidth,0), $root).X
             Assert-True -Condition ($view.FindName('SearchBox').FontSize -eq 14 * $scale / 100 -and $view.FindName('SearchBox').ActualWidth -gt 50 -and
                 $right -le $width + 1 -and $grid.ActualHeight -gt $grid.RowHeight) -Name "Search, inventory and counts fit the minimum window at $scale% text"
+            foreach ($filterName in 'EntraOnlyCheckBox','OnlyReadyCheckBox') {
+                $filter = $view.FindName($filterName)
+                $surface = $filter.Template.FindName('FilterSurface',$filter)
+                $hit = [Windows.Media.VisualTreeHelper]::HitTest($filter,[Windows.Point]::new(8,8))
+                $clips = @(Get-ClippedContent $filter)
+                Assert-True -Condition ($filter.ActualHeight -ge 50 -and $surface.ActualHeight -eq $filter.ActualHeight -and
+                    $hit.VisualHit -eq $surface -and $clips.Count -eq 0) -Name "$filterName has clickable padding and unclipped content at $scale% text ($clips)"
+            }
             $clips = @(Get-ClippedContent ($grid.ItemContainerGenerator.ContainerFromIndex(0)))
             Assert-True -Condition ($clips.Count -eq 0 -and (Find-DeviceScrollViewer $grid).ScrollableWidth -gt 0) -Name "Inventory scrolls horizontally without clipping status badges at $scale% text ($clips)"
             foreach ($tab in @('Laps','BitLocker')) {

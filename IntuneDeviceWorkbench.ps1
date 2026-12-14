@@ -174,9 +174,11 @@ function New-WorkbenchWindow {
     }
     $view = [Windows.Markup.XamlReader]::Parse($document.OuterXml)
     if (-not $document.DocumentElement.HasAttribute('FontSize')) { $view.FontSize *= $factor }
+    $grid = $view.FindName('DeviceGrid')
+    if ($null -eq $grid) { return $view }
     # Column sizing is independent of text size. Preserve space for complete
     # status badges and dates, using the grid's horizontal scroll when needed.
-    foreach ($column in $view.FindName('DeviceGrid').Columns) {
+    foreach ($column in $grid.Columns) {
         if ($column.Width.IsAbsolute) {
             $column.Width = [Windows.Controls.DataGridLength]::new([Math]::Ceiling($column.Width.Value * $factor))
         }
@@ -348,6 +350,11 @@ function Show-Toast {
             $ToastBorder.BorderBrush = $brushConverter.ConvertFromString('#991B1B')
             $ToastIcon.Text = '!'
         }
+        'Conflict' {
+            $ToastBorder.Background = $brushConverter.ConvertFromString('#78350F')
+            $ToastBorder.BorderBrush = $brushConverter.ConvertFromString('#92400E')
+            $ToastIcon.Text = '!'
+        }
         default {
             $ToastBorder.Background = $brushConverter.ConvertFromString('#172033')
             $ToastBorder.BorderBrush = $brushConverter.ConvertFromString('#334155')
@@ -391,8 +398,8 @@ function Select-ConflictDevice {
     # Use the exact row from the reviewed snapshot, even for identical names.
     if (-not $script:AllDevices.Contains($Device)) { return }
     $SearchBox.Clear()
-    if (-not $Device.RecoveryAvailable) { $OnlyReadyCheckBox.IsChecked = $false }
     if (-not $Device.IsEntraOnly) { $EntraOnlyCheckBox.IsChecked = $false }
+    if (-not $Device.RecoveryAvailable) { $OnlyReadyCheckBox.IsChecked = $false }
     Complete-DeviceSearch
     $DeviceGrid.SelectedItem = $Device
     $DeviceGrid.CurrentItem = $Device
@@ -413,7 +420,8 @@ function Show-ConflictReview {
     if ($null -eq $ReviewKeysButton.Tag) { return }
     Clear-SecretDisplay
     $ToastBorder.Visibility = 'Collapsed'
-    $dialog = [Windows.Markup.XamlReader]::Parse([IO.File]::ReadAllText((Join-Path $appRoot 'assets/KeyConflicts.xaml')))
+    $markup = [IO.File]::ReadAllText((Join-Path $appRoot 'assets/KeyConflicts.xaml'))
+    $dialog = New-WorkbenchWindow -Markup $markup -TextScalePercent $TextScalePercent
     $dialog.Owner = $window
     $groups = $dialog.FindName('ConflictGroups')
     $groups.ItemsSource = @(Get-ConflictGroups $ReviewKeysButton.Tag $script:AllDevices)
@@ -1433,9 +1441,13 @@ function Update-FilteredCount {
             $EmptyStateTitle.Text = 'No Windows computers found'
             $EmptyStateDescription.Text = 'Refresh the inventory or check the current filters.'
         }
+        elseif ($EntraOnlyCheckBox.IsChecked -and $OnlyReadyCheckBox.IsChecked -and [string]::IsNullOrWhiteSpace($SearchBox.Text)) {
+            $EmptyStateTitle.Text = 'No recovery-ready Entra-only computers'
+            $EmptyStateDescription.Text = 'Uncheck Recovery-ready only to see all Entra-only computers.'
+        }
         else {
             $EmptyStateTitle.Text = 'No matching computers'
-            $EmptyStateDescription.Text = 'Try another search or include devices without recovery material.'
+            $EmptyStateDescription.Text = 'Try another search or clear a filter.'
         }
     }
     $EmptyState.Visibility = if ($visibleCount -eq 0) { 'Visible' } else { 'Collapsed' }
@@ -2065,7 +2077,8 @@ function Complete-GraphOperation {
                 } else {
                     "$($result.ExcludedKeyCount) BitLocker keys were hidden because their IDs appear on multiple devices."
                 }
-                Set-AppStatus -Message "Inventory loaded. $notice"
+                $summary = if ($result.ExcludedKeyCount -eq 1) { '1 BitLocker key hidden' } else { "$($result.ExcludedKeyCount) BitLocker keys hidden" }
+                Set-AppStatus -Message "Inventory loaded. $summary."
                 Show-Toast -Message "$notice Review affected devices →" -Kind Conflict
             }
             else {
@@ -2251,10 +2264,23 @@ $SearchBox.Add_LostKeyboardFocus({
     }
 })
 $ClearSearchButton.Add_Click({ $SearchBox.Clear(); $SearchBox.Focus() })
-$OnlyReadyCheckBox.Add_Checked({ Refresh-DeviceFilter })
+# The badge counts all Entra-only devices. Pause the default filter while
+# browsing them, unless the operator explicitly combines the two filters.
+$script:RestoreReadyFilter = $false
+$OnlyReadyCheckBox.Add_Checked({
+    $script:RestoreReadyFilter = $false
+    Refresh-DeviceFilter
+})
 $OnlyReadyCheckBox.Add_Unchecked({ Refresh-DeviceFilter })
-$EntraOnlyCheckBox.Add_Checked({ Refresh-DeviceFilter })
-$EntraOnlyCheckBox.Add_Unchecked({ Refresh-DeviceFilter })
+$EntraOnlyCheckBox.Add_Checked({
+    $script:RestoreReadyFilter = $OnlyReadyCheckBox.IsChecked
+    if ($script:RestoreReadyFilter) { $OnlyReadyCheckBox.IsChecked = $false }
+    else { Refresh-DeviceFilter }
+})
+$EntraOnlyCheckBox.Add_Unchecked({
+    if ($script:RestoreReadyFilter) { $OnlyReadyCheckBox.IsChecked = $true }
+    else { Refresh-DeviceFilter }
+})
 $DeviceTableSurface.Add_SizeChanged({
     param($sender, $eventArgs)
 

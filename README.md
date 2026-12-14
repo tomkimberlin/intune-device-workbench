@@ -21,6 +21,7 @@ I built Intune Device Workbench because I find Intune slow, and navigating from 
 - Combines Intune managed-device data with Entra device, Windows LAPS, and BitLocker metadata.
 - Displays actual Intune primary-user assignments; an empty assignment shows Unassigned, never the enrollment user.
 - Identifies Entra-only records without assuming they are stale or safe to delete. **Recovery only** means backup metadata was returned without a matching Intune or Entra device in this snapshot. These rows stay out of the Entra-only filter.
+- Select **Entra only** to see all devices counted by its badge. Your search stays active. Workbench pauses **Recovery-ready only** until you leave this view. You can turn it back on to narrow the list.
 - Shows device, management, compliance, encryption, sync, and approximate Entra activity details, with a compact compliance badge beside the selected device name.
 - Copies the selected device name, actual primary user/UPN, serial number, and OS for a support ticket, without recovery secrets.
 - Starts connected inventory with no selected device. Select a row and check its full Entra device ID in the details, especially when names match. Devices awaiting an Entra link show their Intune ID. Demo mode starts on a fictional example.
@@ -40,7 +41,7 @@ All screenshots, tests, and demo records use fictional `contoso` identities and 
 - `Microsoft.Graph.Authentication` 2.38.0 or later
 - A Microsoft Entra work or school account in the configured tenant
 
-Both the standard PowerShell installer and Microsoft Store installation are supported. The launcher also checks absolute directories on `PATH`. The window title identifies the current build as `2026.12.14.1`.
+Both the standard PowerShell installer and Microsoft Store installation are supported. The launcher also checks absolute directories on `PATH`. The window title identifies the current build as `2026.12.14.4`.
 
 ## Quick start
 

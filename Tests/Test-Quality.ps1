@@ -67,6 +67,34 @@
     }
 }
 
+# Conflict review uses the same text scaling as the main window. Keep the
+# close action reachable even when the explanation and device list overflow.
+& {
+    . ([scriptblock]::Create($mainAst.Find({param($n) $n -is [Management.Automation.Language.FunctionDefinitionAst] -and $n.Name -eq 'New-WorkbenchWindow'},$true).Extent.Text))
+    $markup = [IO.File]::ReadAllText((Join-Path $appRoot 'assets/KeyConflicts.xaml'))
+    foreach ($scale in 100,150,200) {
+        $review = New-WorkbenchWindow -Markup $markup -TextScalePercent $scale
+        try {
+            $review.FindName('ConflictGroups').ItemsSource = @([pscustomobject]@{
+                KeyLabel='Hidden key ID 11111111-1111-4111-8111-111111111111'
+                Devices=@(1..4 | ForEach-Object { [pscustomobject]@{
+                    Name="DEMO-DEVICE-$_"; DeviceId="Entra device ID 22222222-2222-4222-8222-22222222222$_"
+                    CanOpen=$true; Action='View device'; ActionLabel="View DEMO-DEVICE-$_"
+                } })
+            })
+            $panel = $review.Content
+            $panel.Measure([Windows.Size]::new(404,301))
+            $panel.Arrange([Windows.Rect]::new(0,0,404,301))
+            $panel.UpdateLayout()
+            $scroll = $review.FindName('ReviewScroll')
+            $close = $review.FindName('CloseReview')
+            $bottom = $close.TranslatePoint([Windows.Point]::new(0,$close.ActualHeight),$panel).Y
+            Assert-True -Condition ($review.FontSize -eq 14 * $scale / 100 -and $scroll.ViewportHeight -gt 0 -and
+                $scroll.ScrollableHeight -gt 0 -and $close.ActualHeight -gt 0 -and $bottom -le $panel.ActualHeight) -Name "Conflict review scales, scrolls and keeps Close visible at $scale% text"
+        } finally { $review.Close() }
+    }
+}
+
 # Cached recovery values must use the same monotonic clock as the hiding timer.
 & {
     foreach ($name in @('Invoke-CredentialAction','Invoke-BitLockerAction')) {
