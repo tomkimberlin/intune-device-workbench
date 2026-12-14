@@ -174,9 +174,11 @@ function New-WorkbenchWindow {
     }
     $view = [Windows.Markup.XamlReader]::Parse($document.OuterXml)
     if (-not $document.DocumentElement.HasAttribute('FontSize')) { $view.FontSize *= $factor }
+    $grid = $view.FindName('DeviceGrid')
+    if ($null -eq $grid) { return $view }
     # Column sizing is independent of text size. Preserve space for complete
     # status badges and dates, using the grid's horizontal scroll when needed.
-    foreach ($column in $view.FindName('DeviceGrid').Columns) {
+    foreach ($column in $grid.Columns) {
         if ($column.Width.IsAbsolute) {
             $column.Width = [Windows.Controls.DataGridLength]::new([Math]::Ceiling($column.Width.Value * $factor))
         }
@@ -348,6 +350,11 @@ function Show-Toast {
             $ToastBorder.BorderBrush = $brushConverter.ConvertFromString('#991B1B')
             $ToastIcon.Text = '!'
         }
+        'Conflict' {
+            $ToastBorder.Background = $brushConverter.ConvertFromString('#78350F')
+            $ToastBorder.BorderBrush = $brushConverter.ConvertFromString('#92400E')
+            $ToastIcon.Text = '!'
+        }
         default {
             $ToastBorder.Background = $brushConverter.ConvertFromString('#172033')
             $ToastBorder.BorderBrush = $brushConverter.ConvertFromString('#334155')
@@ -413,7 +420,8 @@ function Show-ConflictReview {
     if ($null -eq $ReviewKeysButton.Tag) { return }
     Clear-SecretDisplay
     $ToastBorder.Visibility = 'Collapsed'
-    $dialog = [Windows.Markup.XamlReader]::Parse([IO.File]::ReadAllText((Join-Path $appRoot 'assets/KeyConflicts.xaml')))
+    $markup = [IO.File]::ReadAllText((Join-Path $appRoot 'assets/KeyConflicts.xaml'))
+    $dialog = New-WorkbenchWindow -Markup $markup -TextScalePercent $TextScalePercent
     $dialog.Owner = $window
     $groups = $dialog.FindName('ConflictGroups')
     $groups.ItemsSource = @(Get-ConflictGroups $ReviewKeysButton.Tag $script:AllDevices)
@@ -2069,7 +2077,8 @@ function Complete-GraphOperation {
                 } else {
                     "$($result.ExcludedKeyCount) BitLocker keys were hidden because their IDs appear on multiple devices."
                 }
-                Set-AppStatus -Message "Inventory loaded. $notice"
+                $summary = if ($result.ExcludedKeyCount -eq 1) { '1 BitLocker key hidden' } else { "$($result.ExcludedKeyCount) BitLocker keys hidden" }
+                Set-AppStatus -Message "Inventory loaded. $summary."
                 Show-Toast -Message "$notice Review affected devices →" -Kind Conflict
             }
             else {
