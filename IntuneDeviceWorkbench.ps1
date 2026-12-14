@@ -63,7 +63,7 @@ function Import-PrebuiltHelpers {
         if (-not [IO.File]::Exists($path)) { return $false }
         $text = foreach ($file in $Sources) { [IO.File]::ReadAllText($file).Replace("`r`n", "`n") }
         $sourceHash = [Security.Cryptography.SHA256]::HashData([Text.Encoding]::UTF8.GetBytes(($text -join [char]0)))
-        if ([Convert]::ToHexString($sourceHash) -cne '32D1B6D9E02725D29058B28FA68E402D87CE9D103E8D63C32767803C1D11CBDD') { return $false }
+        if ([Convert]::ToHexString($sourceHash) -cne 'AB8EF968D098A73FAE8F2CFF8053056AB80CFEFFA3E508F7CFEB27ED6E99EA72') { return $false }
 
         # Verify and load the same bounded bytes, never reopen a checked path.
         $stream = [IO.File]::OpenRead($path)
@@ -74,7 +74,7 @@ function Import-PrebuiltHelpers {
         }
         finally { $stream.Dispose() }
         $digest = [Convert]::ToHexString([Security.Cryptography.SHA256]::HashData($bytes))
-        if ($digest -cne 'F4229DD9DDBE05EAEE7A3BC572B8C3846932CC192A698B8D6C6FAE0A2771F604') { return $false }
+        if ($digest -cne '951EE26FD129A1A98D5CD708156E0AC349ACDA2D0639A043FCE5C47BBCD4D740') { return $false }
         $image = [IO.MemoryStream]::new($bytes, $false)
         try { $null = [Runtime.Loader.AssemblyLoadContext]::Default.LoadFromStream($image) }
         finally { $image.Dispose() }
@@ -207,6 +207,7 @@ if (-not $isPreview) {
 }
 
 $controlNames = @(
+    'ToastAction', 'ReviewKeysButton', 'UpdateButton',
     'AuthDot', 'AuthStatusText', 'SignInButton', 'SearchBox', 'SearchHint', 'ClearSearchButton',
     'EntraOnlyFilterContainer', 'EntraOnlyCheckBox', 'EntraOnlyFilterCount', 'OnlyReadyCheckBox', 'RefreshButton', 'RefreshButtonText', 'RefreshIcon', 'DeviceTableSurface', 'DeviceGrid', 'EmptyState',
     'EmptyStateTitle', 'EmptyStateDescription',
@@ -231,6 +232,7 @@ foreach ($name in $controlNames) {
 }
 
 $AuthExpectedAccountText.Text = [string]$settings.ExpectedAccount
+if ($DemoMode) { $UpdateButton.Visibility = 'Collapsed' }
 
 $script:GraphRunspace = $null
 $script:GraphPowerShell = $null
@@ -331,7 +333,7 @@ function Set-AuthenticationDisplay {
 function Show-Toast {
     param(
         [Parameter(Mandatory)][string]$Message,
-        [ValidateSet('Info', 'Success', 'Error')][string]$Kind = 'Info'
+        [ValidateSet('Info', 'Success', 'Error', 'Conflict')][string]$Kind = 'Info'
     )
 
     $brushConverter = [Windows.Media.BrushConverter]::new()
@@ -352,9 +354,76 @@ function Show-Toast {
             $ToastIcon.Text = 'i'
         }
     }
+    $ToastAction.Visibility = if ($Kind -eq 'Conflict') { 'Visible' } else { 'Collapsed' }
     $ToastBorder.Visibility = 'Visible'
     Set-LiveStatusText -Control $ToastText -Message $Message -AnnounceUnchanged
-    $script:ToastExpiresAt = (Get-SensitiveClockNow).AddSeconds(4)
+    $duration = if ($Kind -eq 'Conflict') { 12 } else { 4 }
+    $script:ToastExpiresAt = (Get-SensitiveClockNow).AddSeconds($duration)
+}
+
+function Get-ConflictGroups {
+    param($Conflicts, $Devices)
+
+    $byId = @{}
+    foreach ($device in $Devices) {
+        if ($device.EntraDeviceId) { $byId[$device.EntraDeviceId] = $device }
+    }
+    foreach ($keyId in ($Conflicts.Keys | Sort-Object)) {
+        $affected = foreach ($id in $Conflicts[$keyId]) {
+            $device = $byId[$id]
+            $name = if ($device) { $device.DeviceName } else { 'No current device record' }
+            [pscustomobject]@{
+                Device = $device
+                Name = $name
+                DeviceId = "Entra device ID $id"
+                CanOpen = $null -ne $device
+                Action = if ($device) { 'View device →' } else { 'Unavailable' }
+                ActionLabel = "$name, Entra device ID $id"
+            }
+        }
+        [pscustomobject]@{ KeyLabel = "Hidden key ID $keyId"; Devices = @($affected | Sort-Object Name, DeviceId) }
+    }
+}
+
+function Select-ConflictDevice {
+    param([Parameter(Mandatory)]$Device)
+
+    # Use the exact row from the reviewed snapshot, even for identical names.
+    if (-not $script:AllDevices.Contains($Device)) { return }
+    $SearchBox.Clear()
+    if (-not $Device.RecoveryAvailable) { $OnlyReadyCheckBox.IsChecked = $false }
+    if (-not $Device.IsEntraOnly) { $EntraOnlyCheckBox.IsChecked = $false }
+    Complete-DeviceSearch
+    $DeviceGrid.SelectedItem = $Device
+    $DeviceGrid.CurrentItem = $Device
+    $DeviceGrid.ScrollIntoView($Device)
+    Set-RecoveryTab -Tab BitLocker
+    # Reviewing a hidden ID must never choose another key for the operator.
+    $BitLockerKeySelector.SelectedIndex = -1
+    $BitLockerKeySelector.IsEnabled = $Device.BitLockerAvailable
+    $BitLockerVolumeText.Text = if ($Device.BitLockerAvailable) { 'Choose a different, verified key ID' } else { 'Shared key ID hidden' }
+    $null = $DeviceGrid.Focus()
+}
+
+function Show-ConflictReview {
+    if ($null -ne $script:CurrentOperation -or $null -ne $script:PendingSecretRequest -or $null -ne $script:LocalVerificationTask) {
+        Show-Toast -Message 'Finish the current action, then select Review devices.'
+        return
+    }
+    if ($null -eq $ReviewKeysButton.Tag) { return }
+    Clear-SecretDisplay
+    $ToastBorder.Visibility = 'Collapsed'
+    $dialog = [Windows.Markup.XamlReader]::Parse([IO.File]::ReadAllText((Join-Path $appRoot 'assets/KeyConflicts.xaml')))
+    $dialog.Owner = $window
+    $groups = $dialog.FindName('ConflictGroups')
+    $groups.ItemsSource = @(Get-ConflictGroups $ReviewKeysButton.Tag $script:AllDevices)
+    $groups.AddHandler([Windows.Controls.Button]::ClickEvent, [Windows.RoutedEventHandler]{
+        param($sender, $eventArgs)
+        if ($eventArgs.OriginalSource -isnot [Windows.Controls.Button]) { return }
+        $dialog.Tag = $eventArgs.OriginalSource.DataContext.Device
+        $dialog.DialogResult = $true
+    })
+    if ($dialog.ShowDialog() -and $null -ne $dialog.Tag) { Select-ConflictDevice $dialog.Tag }
 }
 
 function Set-PasswordStatus {
@@ -1985,7 +2054,23 @@ function Complete-GraphOperation {
         'Inventory' {
             Set-DeviceInventory -Devices $result.Devices
             Reset-InventoryControls
-            Set-AppStatus -Message "Ready — updated $(([DateTimeOffset]$result.LoadedAt).ToLocalTime().ToString('h:mm tt'))"
+            $ReviewKeysButton.Tag = $null
+            $ReviewKeysButton.Visibility = 'Collapsed'
+            if ($ToastAction.Visibility -eq 'Visible') { $ToastBorder.Visibility = 'Collapsed' }
+            if ($result.PSObject.Properties['ExcludedKeyCount'] -and $result.ExcludedKeyCount -gt 0) {
+                $ReviewKeysButton.Tag = $result.KeyConflicts
+                $ReviewKeysButton.Visibility = 'Visible'
+                $notice = if ($result.ExcludedKeyCount -eq 1) {
+                    '1 BitLocker key was hidden because its ID appears on multiple devices.'
+                } else {
+                    "$($result.ExcludedKeyCount) BitLocker keys were hidden because their IDs appear on multiple devices."
+                }
+                Set-AppStatus -Message "Inventory loaded. $notice"
+                Show-Toast -Message "$notice Review affected devices →" -Kind Conflict
+            }
+            else {
+                Set-AppStatus -Message "Ready — updated $(([DateTimeOffset]$result.LoadedAt).ToLocalTime().ToString('h:mm tt'))"
+            }
         }
         'Credential' {
             $action = $script:PendingCredentialAction
@@ -2220,6 +2305,8 @@ $DeviceGrid.Add_PreviewMouseWheel({
     $eventArgs.Handled = $true
 })
 $DeviceGrid.Add_SelectionChanged({ Cancel-PendingRecoveryAction; Update-DetailPanel })
+$ReviewKeysButton.Add_Click({ Show-ConflictReview })
+$ToastAction.Add_Click({ Show-ConflictReview })
 $CopyDeviceDetailsButton.Add_Click({ Copy-SelectedDeviceDetails })
 $OpenIntuneButton.Add_Click({ Open-SelectedDevicePortal -Portal Intune })
 $OpenEntraButton.Add_Click({ Open-SelectedDevicePortal -Portal Entra })
@@ -2478,6 +2565,92 @@ if ($isPreview) {
     return
 }
 
+$script:UpdateJob = $null
+$script:RestartAfterUpdate = $false
+
+function Start-WorkbenchUpdate {
+    param([switch]$Automatic, [string]$Commit)
+
+    if ($DemoMode -or $null -ne $script:UpdateJob) { return }
+    $worker = [PowerShell]::Create()
+    try {
+        $null = $worker.AddCommand((Join-Path $operationsPath 'Update.ps1'))
+        if ($Commit) { $null = $worker.AddParameter('InstallCommit', $Commit) }
+        $script:UpdateJob = [pscustomobject]@{
+            Worker = $worker
+            Async = $worker.BeginInvoke()
+            Installing = [bool]$Commit
+            Automatic = $Automatic.IsPresent
+        }
+    }
+    catch {
+        $worker.Dispose()
+        if (-not $Automatic) { Show-Toast -Message 'Update check could not start. Try again.' -Kind Error }
+        return
+    }
+    $UpdateButton.IsEnabled = $false
+    $UpdateButton.Content = if ($Commit) { 'Installing…' } else { 'Checking…' }
+    if ($Commit) {
+        $window.IsEnabled = $false
+        Set-AppStatus -Message 'Installing Workbench update…' -Busy
+    }
+}
+
+function Complete-WorkbenchUpdate {
+    $job = $script:UpdateJob
+    if ($null -eq $job -or -not $job.Async.IsCompleted) { return }
+    try {
+        $output = $job.Worker.EndInvoke($job.Async)
+        if ($job.Worker.HadErrors -or $output.Count -ne 1) { throw 'Update failed.' }
+        $result = $output[0]
+    }
+    catch {
+        $result = [pscustomobject]@{ State='Error'; Message='Workbench could not complete the update check. Try again.' }
+    }
+    finally {
+        $job.Worker.Dispose()
+        $script:UpdateJob = $null
+    }
+    $window.IsEnabled = $true
+    $UpdateButton.IsEnabled = $true
+    $UpdateButton.Content = 'Check for updates'
+    $UpdateButton.ToolTip = $result.Message
+    $UpdateButton.Tag = $null
+    if ($job.Installing) { Set-AppStatus -Message $result.Message }
+    if ($result.State -eq 'Installed') {
+        $script:RestartAfterUpdate = $true
+        $window.Close()
+        return
+    }
+    if ($result.State -eq 'Available') {
+        $UpdateButton.Tag = $result.Commit
+        $UpdateButton.Content = 'Install update'
+    }
+    if (-not $job.Automatic) {
+        $kind = if ($result.State -in 'Error','Blocked') { 'Error' } else { 'Info' }
+        Show-Toast -Message $result.Message -Kind $kind
+    }
+}
+
+$UpdateButton.Add_Click({
+    if (-not $UpdateButton.Tag) { Start-WorkbenchUpdate; return }
+    if ($null -ne $script:CurrentOperation -or $null -ne $script:PendingSecretRequest -or $null -ne $script:LocalVerificationTask) {
+        Show-Toast -Message 'Finish the current action before installing the update.'
+        return
+    }
+    $commit = [string]$UpdateButton.Tag
+    $question = "Install Workbench update $($commit.Substring(0,7)) from GitHub and restart now? Your local settings will be kept."
+    if ([Windows.MessageBox]::Show($window, $question, 'Update Workbench', 'YesNo', 'Question', 'No') -ne 'Yes') { return }
+    Clear-SecretDisplay -ForgetAccount
+    Clear-AuthenticationClipboard -NonBlocking
+    if ($script:ClipboardClearAt -ne [DateTimeOffset]::MinValue) {
+        Show-Toast -Message 'Clipboard cleanup is pending. Try the update again in a moment.'
+        return
+    }
+    Start-WorkbenchUpdate -Commit $commit
+})
+$pollTimer.Add_Tick({ Complete-WorkbenchUpdate })
+
 # WPF's window procedure runs on the PowerShell/UI thread. SystemEvents invokes
 # callbacks on its own thread, where a PowerShell scriptblock has no runspace.
 $sessionMessageHook = [System.Windows.Interop.HwndSourceHook]{
@@ -2497,6 +2670,10 @@ $sessionWindowSource.AddHook($sessionMessageHook)
 [M365Workbench.Security.WindowsSessionNotifications]::Register($sessionWindowHandle)
 $window.Add_Closing({
     param($sender, $eventArgs)
+    if ($null -ne $script:UpdateJob -and $script:UpdateJob.Installing) {
+        $eventArgs.Cancel = $true
+        return
+    }
     Clear-AuthenticationClipboard -NonBlocking
     if ($script:ClipboardClearAt -ne [DateTimeOffset]::MinValue) {
         # Keep the timer alive until Windows releases our clipboard item.
@@ -2514,11 +2691,15 @@ $window.Add_Closing({
 $window.Add_Loaded({
     Initialize-Workspace
     $pollTimer.Start()
+    if (-not $DemoMode -and -not $NoAutoConnect) { Start-WorkbenchUpdate -Automatic }
 })
 
 $window.Add_Closed({
     $searchDebounceTimer.Stop()
     $pollTimer.Stop()
+    if ($null -ne $script:UpdateJob) {
+        $null = $script:UpdateJob.Worker.BeginStop($null, $null)
+    }
     Clear-SecretVerificationState
     Clear-SecretDisplay -ForgetAccount
     try { $null = [M365Workbench.Security.SecureClipboard]::ClearIfUnchanged() } catch { }
@@ -2536,6 +2717,20 @@ $window.Add_Closed({
 })
 
     $null = $window.ShowDialog()
+    if ($script:RestartAfterUpdate) {
+        $restart = [Diagnostics.ProcessStartInfo]::new()
+        $restart.FileName = Join-Path $PSHOME 'pwsh.exe'
+        $restart.WorkingDirectory = $appRoot
+        $restart.UseShellExecute = $false
+        $restart.CreateNoWindow = $true
+        foreach ($arg in @('-NoLogo','-NoProfile','-STA','-File',$PSCommandPath)) { $restart.ArgumentList.Add($arg) }
+        if ($NoAutoConnect) { $restart.ArgumentList.Add('-NoAutoConnect') }
+        if ($PSBoundParameters.ContainsKey('TextScalePercent')) {
+            $restart.ArgumentList.Add('-TextScalePercent')
+            $restart.ArgumentList.Add([string]$TextScalePercent)
+        }
+        [Diagnostics.Process]::Start($restart).Dispose()
+    }
 }
 catch {
     if ($isPreview) {

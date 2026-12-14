@@ -37,12 +37,16 @@ try {
     $stage = 'Entra device inventory'
     $entraDevices = @(Invoke-PagedGraphGet -Uri $entraUri)
     $stage = 'inventory matching'
+    $conflicts = $null
+    $rows = [M365Workbench.InventoryIndex]::Join(
+        $currentManagedDevices, $lapsMetadata, $entraDevices, $bitLockerMetadata, $primaryUsers, [ref]$conflicts
+    )
     [pscustomobject]@{
         Kind = 'InventoryResult'
         # Keep the sorted snapshot typed through the worker handoff and WPF binding.
-        Devices = [M365Workbench.InventoryIndex]::Join(
-            $currentManagedDevices, $lapsMetadata, $entraDevices, $bitLockerMetadata, $primaryUsers
-        ).ToArray()
+        Devices = $rows.ToArray()
+        ExcludedKeyCount = $conflicts.Count
+        KeyConflicts = $conflicts
         LoadedAt = [DateTimeOffset]::Now
     }
 }

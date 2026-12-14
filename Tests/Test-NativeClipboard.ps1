@@ -118,6 +118,7 @@ function Set-OtherProcessText {
 $tickAst=$mainAst.Find({param($n) $n -is [Management.Automation.Language.InvokeMemberExpressionAst] -and $n.Expression.Extent.Text -eq '$pollTimer' -and $n.Member.Extent.Text -eq 'Add_Tick'},$true)
 $tickBody=$tickAst.Arguments[0].ScriptBlock.Extent.Text
 $tick=[scriptblock]::Create($tickBody.Substring(1,$tickBody.Length-2))
+$script:UpdateJob=$null
 $closingAst=$mainAst.Find({param($n) $n -is [Management.Automation.Language.InvokeMemberExpressionAst] -and $n.Expression.Extent.Text -eq '$window' -and $n.Member.Extent.Text -eq 'Add_Closing'},$true)
 $closingBody=$closingAst.Arguments[0].ScriptBlock.Extent.Text
 $closing=[scriptblock]::Create($closingBody.Substring(1,$closingBody.Length-2))

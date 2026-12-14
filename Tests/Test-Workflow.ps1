@@ -68,7 +68,7 @@
     try {
         # Startup failure is queued for normal UI completion; the next attempt can retry.
         function Initialize-GraphWorker { throw 'Synthetic worker startup failure' }
-        Set-WorkflowCommand -Name Inventory -ScriptText "[pscustomobject]@{Kind='InventoryResult';Devices=@('new inventory');LoadedAt=[DateTimeOffset]::Now}"
+        Set-WorkflowCommand -Name Inventory -ScriptText "[pscustomobject]@{Kind='InventoryResult';Devices=@('new inventory');ExcludedKeyCount=1;KeyConflicts=@{fixture=@('a','b')};LoadedAt=[DateTimeOffset]::Now}"
         Start-InventoryLoad
         Assert-True -Condition ($null -ne $script:CurrentOperation -and $null -eq $script:CurrentOperation.AsyncResult) -Name 'Worker startup failure becomes a recoverable operation result instead of escaping the UI event'
         Wait-WorkflowFixture
@@ -77,6 +77,8 @@
         Start-InventoryLoad
         Wait-WorkflowFixture
         Assert-True -Condition ($script:WorkflowApplied -eq 1 -and $script:AllDevices[0] -eq 'new inventory') -Name 'A fresh background worker succeeds after a startup failure'
+        Assert-True -Condition ($ReviewKeysButton.Visibility -eq 'Visible' -and $ReviewKeysButton.Tag.Count -eq 1 -and $script:WorkflowToast -like '*multiple devices*' -and
+            $script:IsSignedIn -and $RefreshButton.IsEnabled) -Name 'An excluded key is explained without blocking refresh or signing out'
 
         # A caught SDK error never reaches Streams.Error, yet PowerShell keeps
         # an automatic error history in the worker across pipeline invocations.
@@ -115,6 +117,7 @@ catch { [pscustomobject]@{Kind='Error';ErrorCode='Unknown';Message='';StatusCode
         Start-InventoryLoad
         Wait-WorkflowFixture
         Assert-True -Condition ($script:WorkflowApplied -eq 2 -and $script:AllDevices[0] -eq 'retry inventory') -Name 'The same worker successfully refreshes after asynchronous cancellation'
+        Assert-True -Condition ($ReviewKeysButton.Visibility -eq 'Collapsed' -and $null -eq $ReviewKeysButton.Tag) -Name 'A resolved conflict clears the persistent device review action'
 
         # Result already arrived, but Cancel was clicked before the UI consumed it.
         Start-InventoryLoad

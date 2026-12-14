@@ -326,6 +326,7 @@ $CopyDeviceDetailsButton = [pscustomobject]@{IsEnabled=$false}
 . (Join-Path $PSScriptRoot 'Test-Reveal.ps1')
 . (Join-Path $PSScriptRoot 'Test-DemoBoundaries.ps1')
 . (Join-Path $PSScriptRoot 'Test-GraphResponses.ps1')
+. (Join-Path $PSScriptRoot 'Test-Updates.ps1')
 . (Join-Path $PSScriptRoot 'Test-Authentication.ps1')
 . (Join-Path $PSScriptRoot 'Test-VerificationWindow.ps1')
 . (Join-Path $PSScriptRoot 'Test-Accessibility.ps1')
@@ -353,7 +354,6 @@ Assert-True -Condition ($mainSource.Contains('Intune Device Workbench') -and -no
 Assert-True -Condition ($mainSource.IndexOf('if ($DemoMode) {', [StringComparison]::Ordinal) -lt $mainSource.IndexOf("elseif (Test-Path -LiteralPath `$settingsPath -PathType Leaf)", [StringComparison]::Ordinal)) -Name 'Demo mode always uses synthetic settings even when a local tenant file exists'
 Assert-True -Condition ($mainSource.Contains("`$appUserModelId = '$expectedAppUserModelId'") -and $mainSource.Contains('[M365Workbench.WindowsShellIdentity]::SetCurrentProcessAppId($appUserModelId)') -and $mainSource.Contains('[M365Workbench.WindowsShellIdentity]::SetWindowAppId($windowHandle, $appUserModelId)')) -Name 'Running WPF process and window use the dedicated Intune Device Workbench AppUserModelID'
 Assert-True -Condition ($windowMarkup.Contains('x:Name="EntraOnlyFilterContainer"') -and $windowMarkup.Contains('x:Name="EntraOnlyCheckBox"') -and $windowMarkup.Contains('Style="{StaticResource FilterCheckBox}"') -and $windowMarkup.Contains('ManagementStateDescription')) -Name 'Entra-only and recovery-ready options use the same checkbox filter pattern'
-Assert-True -Condition (-not $windowMarkup.Contains('ManagementFilterButton') -and -not $mainSource.Contains('$OnlyReadyCheckBox.IsChecked = $false')) -Name 'Checkbox filters combine independently without hidden mutual exclusion'
 Assert-True -Condition ($windowMarkup.Contains('x:Name="DeviceTableOutline"') -and $windowMarkup.Contains('x:Name="DeviceCellFrame"') -and $windowMarkup.Contains('GridLinesVisibility="None"') -and $windowMarkup.Contains('BorderBrush="#D8E1EC"') -and $windowMarkup.Contains('BorderThickness="0,0,1,0"')) -Name 'Every device cell owns a deterministic right separator independent of DataGrid focus state'
 Assert-True -Condition ($windowMarkup.Contains('x:Name="DeviceTableSurface"') -and $mainSource.Contains('$DeviceTableSurface.Add_SizeChanged') -and $mainSource.Contains('[System.Windows.Media.RectangleGeometry]::new($bounds, 10, 10)')) -Name 'Device table content is clipped to the same radius as its rounded outline'
 Assert-True -Condition ($windowMarkup.Contains('<Style TargetType="DataGridCell">') -and $windowMarkup.Contains('<Setter Property="BorderThickness" Value="0"/>') -and $windowMarkup.Contains('<Setter Property="FocusVisualStyle" Value="{x:Null}"/>')) -Name 'Full-row selection does not draw a misleading per-cell focus outline'

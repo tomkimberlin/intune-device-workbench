@@ -288,8 +288,8 @@ namespace M365Workbench
         }
     }
 
-    // One group per canonical device ID. Identity conflicts invalidate the
-    // snapshot before any of its rows can replace the operator's current view.
+    // Device identity conflicts invalidate the snapshot. A conflicting key
+    // can be isolated without discarding independently matched devices.
     public static class InventoryIndex
     {
         // A device can be re-enrolled. A single enrollment cannot refer to
@@ -350,6 +350,10 @@ namespace M365Workbench
 
         public static List<DeviceRow> Join(IDictionary managed, object[] backups,
             object[] directory, object[] keys, IDictionary primaryUsers)
+            => Join(managed, backups, directory, keys, primaryUsers, out _);
+
+        public static List<DeviceRow> Join(IDictionary managed, object[] backups,
+            object[] directory, object[] keys, IDictionary primaryUsers, out Dictionary<string, HashSet<string>> conflicts)
         {
             var groups = new Dictionary<string, Metadata>(StringComparer.Ordinal);
             Metadata Group(string id)
@@ -399,7 +403,10 @@ namespace M365Workbench
                 group.Directory = entry;
             }
 
-            var keyOwners = new Dictionary<string, (string Owner, int Position)>(StringComparer.Ordinal);
+            // Resolve ownership across all pages before attaching any key to a row.
+            // Keep conflicting IDs solely for review, outside every recovery list.
+            conflicts = new Dictionary<string, HashSet<string>>(StringComparer.Ordinal);
+            var keysById = new Dictionary<string, RecoveryKeyInfo>(StringComparer.Ordinal);
             foreach (object item in keys ?? Array.Empty<object>())
             {
                 if (item == null) continue;
@@ -407,18 +414,25 @@ namespace M365Workbench
                 string id = DeviceId(Field(record, "deviceId"));
                 string keyId = DeviceId(Field(record, "id"));
                 if (id == null || keyId == null) continue;
-                var records = Group(id).Keys ??= new List<RecoveryKeyInfo>();
-                var key = new RecoveryKeyInfo(keyId, id, record);
-                if (keyOwners.TryGetValue(keyId, out var previous))
+                if (conflicts.TryGetValue(keyId, out var owners))
                 {
-                    if (previous.Owner != id) throw new InvalidOperationException("BitLocker metadata has conflicting device associations.");
-                    var old = records[previous.Position];
-                    if (RecoveryKeyInfo.NewestFirst(key, old) < 0 ||
-                        (key.CreatedDateTime == old.CreatedDateTime && old.VolumeDisplay == "Unknown volume" && key.VolumeDisplay != old.VolumeDisplay))
-                        records[previous.Position] = key;
+                    owners.Add(id);
                     continue;
                 }
-                keyOwners.Add(keyId, (id, records.Count));
+                if (keysById.TryGetValue(keyId, out var previous) && previous.DeviceId != id)
+                {
+                    conflicts.Add(keyId, new HashSet<string>(StringComparer.Ordinal) { previous.DeviceId, id });
+                    keysById.Remove(keyId);
+                    continue;
+                }
+                var key = new RecoveryKeyInfo(keyId, id, record);
+                if (previous == null || RecoveryKeyInfo.NewestFirst(key, previous) < 0 ||
+                    (key.CreatedDateTime == previous.CreatedDateTime && previous.VolumeDisplay == "Unknown volume" && key.VolumeDisplay != previous.VolumeDisplay))
+                    keysById[keyId] = key;
+            }
+            foreach (var key in keysById.Values)
+            {
+                var records = Group(key.DeviceId).Keys ??= new List<RecoveryKeyInfo>();
                 records.Add(key);
             }
 

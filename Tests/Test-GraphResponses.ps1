@@ -36,6 +36,23 @@
                             $second
                         )}
                     }
+                    if ($Scenario -like 'PagedKeyConflict*') {
+                        $ownerA = '33333333-3333-4333-8333-333333333333'
+                        $ownerB = '44444444-4444-4444-8444-444444444444'
+                        if ($Uri -like '*/deviceLocalCredentials?*') {
+                            return [pscustomobject]@{ value=@([pscustomobject]@{id=$ownerB; deviceName='DEMO-DEVICE-BRAVO'}) }
+                        }
+                        if ($Uri -like '*/recoveryKeys*') {
+                            $first = [pscustomobject]@{id='22222222-2222-4222-8222-222222222222'; deviceId=$ownerA}
+                            $second = [pscustomobject]@{id=([guid]$first.id).ToString('B'); deviceId=$ownerB}
+                            if ($Scenario -eq 'PagedKeyConflictReverse') { $first,$second = $second,$first }
+                            if ($Uri -like '*/recoveryKeys') {
+                                $valid = [pscustomobject]@{id='55555555-5555-4555-8555-555555555555';deviceId=$ownerA}
+                                return [pscustomobject]@{ value=@($first,$valid); '@odata.nextLink'=$Uri + '?$skiptoken=next' }
+                            }
+                            return [pscustomobject]@{ value=@($second,$first,$second) }
+                        }
+                    }
                     if ($Scenario -in @('RepeatedKey','ConflictingKey','MissingKeyDevice','InvalidKeyDevice','ArrayKeyDevice') -and $Uri -like '*/recoveryKeys') {
                         $first = [pscustomobject]@{id='22222222-2222-4222-8222-222222222222'; deviceId='33333333-3333-4333-8333-333333333333'}
                         $second = [pscustomobject]@{id=([guid]$first.id).ToString('B'); deviceId=$first.deviceId}
@@ -178,8 +195,24 @@
             $result.Devices[0].BitLockerKeys[0].Id -eq '22222222-2222-4222-8222-222222222222') -Name "Repeated or orphan metadata leaves a single usable key ($scenario)"
     }
     $fixture = Invoke-GraphResponseFixture 'Inventory' 'ConflictingKey'
-    Assert-True -Condition ($fixture.Results.Count -eq 1 -and $fixture.Results[0].Kind -eq 'Error' -and
-        $fixture.Results[0].Stage -eq 'inventory matching') -Name 'The same key ID on two different computers cannot publish an ambiguous snapshot'
+    Assert-True -Condition ($fixture.Results.Count -eq 1 -and $fixture.Results[0].Kind -eq 'InventoryResult' -and
+        $fixture.Results[0].ExcludedKeyCount -eq 1 -and $fixture.Results[0].Devices.Count -eq 0) -Name 'Conflicting keys alone cannot create recovery-only rows'
+    foreach ($scenario in 'PagedKeyConflict','PagedKeyConflictReverse') {
+        $fixture = Invoke-GraphResponseFixture 'Inventory' $scenario
+        $result = $fixture.Results[0]
+        $firstDevice = $result.Devices | Where-Object EntraDeviceId -eq '33333333-3333-4333-8333-333333333333'
+        $secondDevice = $result.Devices | Where-Object EntraDeviceId -eq '44444444-4444-4444-8444-444444444444'
+        $affected = $result.KeyConflicts['22222222-2222-4222-8222-222222222222']
+        Assert-True -Condition ($affected.Count -eq 2 -and $affected.Contains($firstDevice.EntraDeviceId) -and
+            $affected.Contains($secondDevice.EntraDeviceId)) -Name "Review includes both owners exactly once ($scenario)"
+        Assert-True -Condition ($result.Kind -eq 'InventoryResult' -and $result.ExcludedKeyCount -eq 1 -and
+            $result.Devices.Count -eq 2 -and $firstDevice.BitLockerKeyCount -eq 1 -and
+            $firstDevice.BitLockerKeys[0].Id -eq '55555555-5555-4555-8555-555555555555' -and
+            $secondDevice.LapsAvailable -and -not $secondDevice.BitLockerAvailable -and
+            -not ($result.Devices.SearchText -match '22222222-2222-4222-8222-222222222222')) -Name "Cross-page conflicts keep valid keys and LAPS while excluding every ambiguous copy ($scenario)"
+    }
+    $resolved = (Invoke-GraphResponseFixture 'Inventory' 'RepeatedKey').Results[0]
+    Assert-True -Condition ($resolved.ExcludedKeyCount -eq 0 -and $resolved.Devices[0].BitLockerKeyCount -eq 1) -Name 'A later refresh can use a key whose owner is now consistent'
 
     $fixture = Invoke-GraphResponseFixture 'Inventory' 'ConflictingManagedId'
     Assert-True -Condition ($fixture.Results.Count -eq 1 -and $fixture.Results[0].Kind -eq 'Error' -and
