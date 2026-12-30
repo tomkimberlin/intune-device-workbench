@@ -217,7 +217,7 @@ $controlNames = @(
     'HeaderComplianceBadge', 'HeaderComplianceText', 'CopyDeviceDetailsButton',
     'DetailPrimaryUser', 'DetailUserPrincipalName', 'OpenIntuneButton', 'OpenEntraButton', 'EntraOnlyNotice', 'UnmanagedHeading', 'UnmanagedDescription',
     'LapsTabButton', 'BitLockerTabButton', 'LapsRecoveryPanel',
-    'BitLockerRecoveryPanel', 'AccountNameText', 'PasswordText', 'HideSecretButton',
+    'BitLockerRecoveryPanel', 'AccountNameText', 'PasswordText', 'PasswordViewport', 'BitLockerKeyViewport', 'HideSecretButton',
     'PasswordStatusDot', 'PasswordCountdownText', 'CopyPasswordButton', 'CopyPasswordButtonText',
     'RevealPasswordButton', 'CopyAccountButton', 'DetailModel', 'DetailLastSync',
     'DetailBackupDate', 'DetailRefreshDate', 'BitLockerKeySelector', 'BitLockerVolumeText', 'BitLockerKeyIdText', 'BitLockerKeyText',
@@ -849,6 +849,14 @@ function Set-RecoveryActionFocus {
     }
     else {
         $null = $DeviceGrid.Focus()
+    }
+
+    # The button may be below the field on small screens. After restoring
+    # keyboard focus, show the start of the newly revealed value.
+    if ($Action -eq 'Reveal' -and $script:RevealedSecretKind -eq $Kind) {
+        $viewport = if ($Kind -eq 'LAPS') { $PasswordViewport } else { $BitLockerKeyViewport }
+        $viewport.ScrollToTop()
+        $viewport.BringIntoView()
     }
 }
 
@@ -1612,7 +1620,6 @@ function Complete-CredentialAction {
         $script:RevealedSecretKind = 'LAPS'
         $PasswordText.Text = [string]$Credential.Password
         $PasswordText.Visibility = 'Visible'
-        $PasswordText.BringIntoView([Windows.Rect]::new(0,0,1,1))
         $RevealPasswordButton.Content = 'Hide now'
         Set-PasswordStatus -Message "Hides automatically in $($settings.RevealSeconds) seconds" -DotColor '#2563EB' -TextColor '#1D4ED8'
     }
@@ -1721,7 +1728,6 @@ function Complete-BitLockerAction {
         $script:RevealedSecretKind = 'BitLocker'
         $BitLockerKeyText.Text = [string]$KeyResult.RecoveryKey
         $BitLockerKeyText.Visibility = 'Visible'
-        $BitLockerKeyText.BringIntoView([Windows.Rect]::new(0,0,1,1))
         $RevealRecoveryKeyButton.Content = 'Hide now'
         Set-BitLockerStatus -Message "Hides automatically in $($settings.RevealSeconds) seconds" -DotColor '#2563EB' -TextColor '#1D4ED8'
     }
