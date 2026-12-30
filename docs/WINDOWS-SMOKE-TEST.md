@@ -19,9 +19,11 @@ and BitLocker key counts appear on their tabs; neither implies that a secret
 was read. Run the offline layout suite above for the shared-prefix name fixtures.
 
 At minimum width and height, reveal the fictional demo password and then a
-demo BitLocker key. Check the value and countdown at the top while scrolling
-the details. Try **Hide now**, **Esc** and automatic expiry separately. In
-each case the value should disappear and the normal heading should return.
+demo BitLocker key. Each value should replace the dots in its own recovery
+card. The app header should stay unchanged. Check that the footer countdown
+and **Hide now** stay visible when scrolling the details. Test both **Hide now**
+buttons, **Esc** and automatic expiry separately. The mask and inventory
+counts should return each time.
 
 ## Search and keyboard checks
 
